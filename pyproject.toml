@@ -1,0 +1,25 @@
+[project]
+name = "machinedb-bench"
+version = "0.1.0"
+description = "Reproducible Phase 1 (1K-100K governance, scaling, HNSW) and Phase 2 (Enterprise Agents, LongMemEval, wire-metered COGS) benchmark harness for MachineDB."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = [
+    "cryptography>=44.0",
+    "httpx>=0.28",
+    "numpy>=2.0",
+    "psutil>=6.0",
+    "psycopg[binary]>=3.2",
+    "sqlite-vec>=0.1.6",
+]
+
+[project.optional-dependencies]
+phase2 = [
+    "openai>=1.60",
+    "mem0ai>=0.1.100",
+    "graphiti-core>=0.10",
+]
+
+[tool.setuptools.packages.find]
+include = ["bench*"]

@@ -1,0 +1,27 @@
+# Python & virtualenv
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Local datasets (download via scripts/download_longmemeval.py)
+data/*.json
+data/*.jsonl
+
+# Local benchmark run outputs & temporary artifacts
+results/
+results-*/
+*.log
+*.tmp
+
+# Secrets (never commit API keys)
+.env
+*.secret
+*api_key*
+*openrouter*
+
+# OS junk
+.DS_Store

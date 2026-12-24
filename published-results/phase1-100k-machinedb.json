@@ -1,0 +1,275 @@
+{
+  "1000": {
+    "backend": "machinedb",
+    "records": 1000,
+    "batch_size": 100,
+    "payload_bytes": 512,
+    "batch_ingest": {
+      "wall_ms": 494.18,
+      "episodes_per_sec": 2023.55,
+      "ms_per_episode": 0.4942,
+      "batch_p50_ms": 47.9837,
+      "batch_p95_ms": 59.33
+    },
+    "single_write_at_scale": {
+      "samples": 50,
+      "total_ms": 522.308,
+      "mean_ms": 10.4462,
+      "p50_ms": 10.0845,
+      "p95_ms": 11.8596,
+      "p99_ms": 19.1824,
+      "min_ms": 8.8959,
+      "max_ms": 19.1824,
+      "ops_per_sec": 95.51
+    },
+    "read_after_write_ms": 150.6705,
+    "read_after_write_hit": true,
+    "warm_lexical_recall": {
+      "samples": 100,
+      "total_ms": 90.983,
+      "mean_ms": 0.9098,
+      "p50_ms": 0.8941,
+      "p95_ms": 1.1376,
+      "p99_ms": 1.239,
+      "min_ms": 0.7241,
+      "max_ms": 1.2781,
+      "ops_per_sec": 1070.65
+    },
+    "lexical_top1_accuracy": "100/100",
+    "lexical_top1_pct": 100.0,
+    "concurrent_reads": {
+      "8w": {
+        "workers": 8,
+        "samples": 400,
+        "total_ms": 804.665,
+        "mean_ms": 2.0117,
+        "p50_ms": 2.0098,
+        "p95_ms": 2.3855,
+        "p99_ms": 3.035,
+        "min_ms": 1.221,
+        "max_ms": 3.4937,
+        "ops_per_sec": 3782.02
+      },
+      "16w": {
+        "workers": 16,
+        "samples": 400,
+        "total_ms": 1257.129,
+        "mean_ms": 3.1428,
+        "p50_ms": 3.2114,
+        "p95_ms": 3.8476,
+        "p99_ms": 4.2063,
+        "min_ms": 0.9897,
+        "max_ms": 4.6746,
+        "ops_per_sec": 4215.21
+      }
+    },
+    "rss_mib": 68.58,
+    "disk_mib": 19.27,
+    "raw_payload_mib": 0.5127,
+    "disk_amplification": 37.59,
+    "reopen_ms": 142.96,
+    "post_reopen_recall": {
+      "samples": 50,
+      "total_ms": 62.315,
+      "mean_ms": 1.2463,
+      "p50_ms": 0.936,
+      "p95_ms": 1.2286,
+      "p99_ms": 14.9211,
+      "min_ms": 0.7809,
+      "max_ms": 14.9211,
+      "ops_per_sec": 802.38
+    },
+    "scale_purge_audit": {
+      "canary_found_before": true,
+      "purged": true,
+      "has_deletion_certificate": true,
+      "purge_latency_ms": 148.28,
+      "canary_visible_after": false,
+      "disk_leak_files": 0,
+      "disk_scanned_files": 96
+    },
+    "receipts_log_mib": 0.0
+  },
+  "10000": {
+    "backend": "machinedb",
+    "records": 10000,
+    "batch_size": 100,
+    "payload_bytes": 512,
+    "batch_ingest": {
+      "wall_ms": 5702.55,
+      "episodes_per_sec": 1753.6,
+      "ms_per_episode": 0.5703,
+      "batch_p50_ms": 56.8476,
+      "batch_p95_ms": 66.9599
+    },
+    "single_write_at_scale": {
+      "samples": 50,
+      "total_ms": 530.358,
+      "mean_ms": 10.6072,
+      "p50_ms": 10.0706,
+      "p95_ms": 12.9375,
+      "p99_ms": 13.9543,
+      "min_ms": 8.8293,
+      "max_ms": 13.9543,
+      "ops_per_sec": 93.99
+    },
+    "read_after_write_ms": 973.3638,
+    "read_after_write_hit": true,
+    "warm_lexical_recall": {
+      "samples": 100,
+      "total_ms": 124.314,
+      "mean_ms": 1.2431,
+      "p50_ms": 1.231,
+      "p95_ms": 1.468,
+      "p99_ms": 1.5427,
+      "min_ms": 1.0299,
+      "max_ms": 1.577,
+      "ops_per_sec": 787.72
+    },
+    "lexical_top1_accuracy": "100/100",
+    "lexical_top1_pct": 100.0,
+    "concurrent_reads": {
+      "8w": {
+        "workers": 8,
+        "samples": 400,
+        "total_ms": 935.973,
+        "mean_ms": 2.3399,
+        "p50_ms": 2.3362,
+        "p95_ms": 2.7592,
+        "p99_ms": 3.1456,
+        "min_ms": 1.3342,
+        "max_ms": 3.2362,
+        "ops_per_sec": 3247.32
+      },
+      "16w": {
+        "workers": 16,
+        "samples": 400,
+        "total_ms": 1390.399,
+        "mean_ms": 3.476,
+        "p50_ms": 3.5433,
+        "p95_ms": 4.3517,
+        "p99_ms": 5.0788,
+        "min_ms": 1.2552,
+        "max_ms": 5.7979,
+        "ops_per_sec": 3720.63
+      }
+    },
+    "rss_mib": 345.67,
+    "disk_mib": 179.97,
+    "raw_payload_mib": 4.9072,
+    "disk_amplification": 36.67,
+    "reopen_ms": 473.66,
+    "post_reopen_recall": {
+      "samples": 50,
+      "total_ms": 148.534,
+      "mean_ms": 2.9707,
+      "p50_ms": 1.2925,
+      "p95_ms": 1.608,
+      "p99_ms": 82.4379,
+      "min_ms": 1.0537,
+      "max_ms": 82.4379,
+      "ops_per_sec": 336.62
+    },
+    "scale_purge_audit": {
+      "canary_found_before": true,
+      "purged": true,
+      "has_deletion_certificate": true,
+      "purge_latency_ms": 1094.41,
+      "canary_visible_after": false,
+      "disk_leak_files": 0,
+      "disk_scanned_files": 98
+    },
+    "receipts_log_mib": 0.0
+  },
+  "100000": {
+    "backend": "machinedb",
+    "records": 100000,
+    "batch_size": 100,
+    "payload_bytes": 512,
+    "batch_ingest": {
+      "wall_ms": 66953.01,
+      "episodes_per_sec": 1493.58,
+      "ms_per_episode": 0.6695,
+      "batch_p50_ms": 64.7014,
+      "batch_p95_ms": 88.0061
+    },
+    "single_write_at_scale": {
+      "samples": 50,
+      "total_ms": 586.128,
+      "mean_ms": 11.7226,
+      "p50_ms": 11.529,
+      "p95_ms": 14.1551,
+      "p99_ms": 15.0759,
+      "min_ms": 8.9152,
+      "max_ms": 15.0759,
+      "ops_per_sec": 85.04
+    },
+    "read_after_write_ms": 11155.3182,
+    "read_after_write_hit": true,
+    "warm_lexical_recall": {
+      "samples": 100,
+      "total_ms": 198.125,
+      "mean_ms": 1.9812,
+      "p50_ms": 1.9358,
+      "p95_ms": 2.5278,
+      "p99_ms": 2.8285,
+      "min_ms": 1.5852,
+      "max_ms": 2.9106,
+      "ops_per_sec": 497.76
+    },
+    "lexical_top1_accuracy": "100/100",
+    "lexical_top1_pct": 100.0,
+    "concurrent_reads": {
+      "8w": {
+        "workers": 8,
+        "samples": 400,
+        "total_ms": 1217.978,
+        "mean_ms": 3.0449,
+        "p50_ms": 3.0466,
+        "p95_ms": 3.7423,
+        "p99_ms": 4.4818,
+        "min_ms": 1.925,
+        "max_ms": 4.6862,
+        "ops_per_sec": 2515.49
+      },
+      "16w": {
+        "workers": 16,
+        "samples": 400,
+        "total_ms": 1733.436,
+        "mean_ms": 4.3336,
+        "p50_ms": 4.3172,
+        "p95_ms": 5.6991,
+        "p99_ms": 6.0707,
+        "min_ms": 1.7787,
+        "max_ms": 7.1995,
+        "ops_per_sec": 3003.87
+      }
+    },
+    "rss_mib": 2054.72,
+    "disk_mib": 1144.81,
+    "raw_payload_mib": 48.8525,
+    "disk_amplification": 23.43,
+    "reopen_ms": 3451.85,
+    "post_reopen_recall": {
+      "samples": 50,
+      "total_ms": 1102.739,
+      "mean_ms": 22.0548,
+      "p50_ms": 2.0226,
+      "p95_ms": 2.3592,
+      "p99_ms": 1002.5797,
+      "min_ms": 1.6582,
+      "max_ms": 1002.5797,
+      "ops_per_sec": 45.34
+    },
+    "scale_purge_audit": {
+      "canary_found_before": true,
+      "purged": true,
+      "has_deletion_certificate": true,
+      "purge_latency_ms": 12978.04,
+      "canary_visible_after": false,
+      "disk_leak_files": 0,
+      "disk_scanned_files": 116
+    },
+    "receipts_log_mib": 0.0
+  }
+}
