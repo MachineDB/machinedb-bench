@@ -224,6 +224,7 @@ class _MachineDbBase:
                 "warmup",
                 scope_keys=[ns],
                 max_segments=1,
+                max_context_tokens=65536,
                 consistency="current",
             )
 
@@ -609,10 +610,10 @@ class _MachineDbBase:
             query,
             scope_keys=[namespace],
             max_segments=max(top_k, 8),
-            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 12,000 bytes
-            # matches ~3,000 real LLM tokens so top-8 chunks aren't prematurely truncated before
-            # the shared 8,000-char format_recall_context budget applied equally to all systems.
-            max_context_tokens=12000,
+            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 32,000 bytes
+            # accommodates long multi-turn LongMemEval sessions without premature truncation
+            # before the shared 8,000-char format_recall_context budget applied equally to all systems.
+            max_context_tokens=32000,
             consistency=consistency,
             query_embedding=q_emb,
             exclude_untrusted=True,
