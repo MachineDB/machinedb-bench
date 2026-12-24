@@ -208,6 +208,9 @@ class _MachineDbBase:
         return [d["embedding"] for d in data]
 
     def start(self) -> None:
+        if self._llm_http.is_closed:
+            self._llm_http = httpx.Client(timeout=150.0)
+        self._adapter = MachineDbHttpAdapter(scopes=["*"])
         self._adapter.start()
 
     def stop(self) -> None:
@@ -1144,6 +1147,9 @@ class PgVectorRagSystem:
         self._http = httpx.Client(timeout=150.0)
 
     def start(self) -> None:
+        if self._http.is_closed:
+            self._http = httpx.Client(timeout=150.0)
+        self._pg = EphemeralPostgres(prefix="mdb-bench-pgvector-p2-", strict_fullfsync=True)
         self._pg.start()
         self._conn = psycopg.connect(self._pg.dsn, autocommit=False)
         with self._conn.cursor() as cur:

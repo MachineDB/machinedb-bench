@@ -234,14 +234,20 @@ def run_longmemeval_suite(
     items: list[LongMemEvalItem],
     *,
     max_workers: int = 4,
+    chunk_size: int = 50,
 ) -> dict[str, Any]:
     """Run Track 2B on one memory system in clean 2-stage batches (all writes -> all reads+answers)
     so proxy write/read attribution is 100% exact even under concurrent execution.
+
+    When evaluating >chunk_size independent questions (e.g. full 500Q LongMemEval), rotates
+    the backend cleanly between chunks of independent namespaces so single-process FD/thread
+    limits are never hit while preserving exact per-question isolation and metering.
     """
     proxy.set_track("track_2b_longmemeval")
     write_latencies: list[float] = []
     recall_latencies: list[float] = []
     answer_latencies: list[float] = []
+    records: list[dict[str, Any]] = []
     total_sessions = sum(len(it.sessions) for it in items)
     total_turns = sum(it.total_turns for it in items)
 
@@ -251,92 +257,110 @@ def run_longmemeval_suite(
     if system.name == "graphiti":
         effective_workers = min(5, max_workers)
 
-    # ---- Stage 1: Ingest all sessions (phase = "write") ----
-    proxy.set_system_phase(system.name, "write")
+    chunks = [items[i : i + chunk_size] for i in range(0, len(items), max(1, chunk_size))]
+    total_written = 0
+    total_evaled = 0
 
-    def _ingest_item(it: LongMemEvalItem) -> list[float]:
-        lats: list[float] = []
-        for sid, sdate, msgs in it.sessions:
-            res = system.add_session(
-                namespace=it.namespace,
-                session_id=sid,
-                session_date=sdate,
-                messages=msgs,
-            )
-            lats.append(res.latency_ms)
-        return lats
+    for chunk_idx, chunk_items in enumerate(chunks, start=1):
+        if chunk_idx > 1:
+            system.stop()
+            system.start()
 
-    if effective_workers == 1:
-        for i, it in enumerate(items, start=1):
-            write_latencies.extend(_ingest_item(it))
-            if i % 10 == 0 or i == len(items):
-                print(f"    [{system.name}] write progress: {i}/{len(items)} questions", flush=True)
-    else:
-        done = 0
-        with ThreadPoolExecutor(max_workers=effective_workers) as ex:
-            futs = [ex.submit(_ingest_item, it) for it in items]
-            for fut in as_completed(futs):
-                write_latencies.extend(fut.result())
-                done += 1
-                if done % 10 == 0 or done == len(items):
-                    print(f"    [{system.name}] write progress: {done}/{len(items)} questions", flush=True)
+        # ---- Stage 1: Ingest chunk sessions (phase = "write") ----
+        proxy.set_system_phase(system.name, "write")
 
-    # ---- Stage 2: Recall + Answer + Judge (phase = "read" for system calls) ----
-    proxy.set_system_phase(system.name, "read")
-    system.prepare_for_read([it.namespace for it in items])
-    records: list[dict[str, Any]] = []
+        def _ingest_item(it: LongMemEvalItem) -> list[float]:
+            lats: list[float] = []
+            for sid, sdate, msgs in it.sessions:
+                res = system.add_session(
+                    namespace=it.namespace,
+                    session_id=sid,
+                    session_date=sdate,
+                    messages=msgs,
+                )
+                lats.append(res.latency_ms)
+            return lats
 
-    def _eval_item(it: LongMemEvalItem) -> tuple[float, float, dict[str, Any]]:
-        if system.name.startswith("machinedb"):
-            pack = system.recall(namespace=it.namespace, query=it.question, top_k=8, consistency="eventual")  # type: ignore[call-arg]
+        if effective_workers == 1:
+            for it in chunk_items:
+                write_latencies.extend(_ingest_item(it))
+                total_written += 1
+                if total_written % 25 == 0 or total_written == len(items):
+                    print(f"    [{system.name}] write progress: {total_written}/{len(items)} questions", flush=True)
         else:
-            pack = system.recall(namespace=it.namespace, query=it.question, top_k=8)
-        ans, ans_ms = evaluator.answer_question(
-            system_name=system.name,
-            question=it.question,
-            recall_pack=pack,
-            question_date=it.question_date,
-        )
-        verdict = evaluator.judge_longmemeval(
-            system_name=system.name,
-            question_type=it.category,
-            question=it.question,
-            gold_answer=it.answer,
-            model_answer=ans,
-            is_abstention=it.is_abstention,
-        )
-        rec = {
-            "question_id": it.question_id,
-            "category": it.category,
-            "question": it.question,
-            "gold_answer": it.answer,
-            "model_answer": ans,
-            "retrieved_count": len(pack.items),
-            **verdict,
-        }
-        return pack.latency_ms, ans_ms, rec
+            with ThreadPoolExecutor(max_workers=effective_workers) as ex:
+                futs = [ex.submit(_ingest_item, it) for it in chunk_items]
+                for fut in as_completed(futs):
+                    write_latencies.extend(fut.result())
+                    total_written += 1
+                    if total_written % 25 == 0 or total_written == len(items):
+                        print(f"    [{system.name}] write progress: {total_written}/{len(items)} questions", flush=True)
 
-    read_workers = min(6, max_workers)
-    if read_workers == 1:
-        for i, it in enumerate(items, start=1):
-            r_ms, a_ms, rec = _eval_item(it)
-            recall_latencies.append(r_ms)
-            answer_latencies.append(a_ms)
-            records.append(rec)
-            if i % 10 == 0 or i == len(items):
-                print(f"    [{system.name}] eval progress: {i}/{len(items)} questions", flush=True)
-    else:
-        done = 0
-        with ThreadPoolExecutor(max_workers=read_workers) as ex:
-            futs = [ex.submit(_eval_item, it) for it in items]
-            for fut in as_completed(futs):
-                r_ms, a_ms, rec = fut.result()
+        # ---- Stage 2: Recall + Answer + Judge (phase = "read" for system calls) ----
+        proxy.set_system_phase(system.name, "read")
+        system.prepare_for_read([it.namespace for it in chunk_items])
+
+        def _eval_item(it: LongMemEvalItem) -> tuple[float, float, dict[str, Any]]:
+            if system.name.startswith("machinedb"):
+                pack = system.recall(namespace=it.namespace, query=it.question, top_k=8, consistency="eventual")  # type: ignore[call-arg]
+            else:
+                pack = system.recall(namespace=it.namespace, query=it.question, top_k=8)
+            ans, ans_ms = evaluator.answer_question(
+                system_name=system.name,
+                question=it.question,
+                recall_pack=pack,
+                question_date=it.question_date,
+            )
+            verdict = evaluator.judge_longmemeval(
+                system_name=system.name,
+                question_type=it.category,
+                question=it.question,
+                gold_answer=it.answer,
+                model_answer=ans,
+                is_abstention=it.is_abstention,
+            )
+            rec = {
+                "question_id": it.question_id,
+                "category": it.category,
+                "question": it.question,
+                "gold_answer": it.answer,
+                "model_answer": ans,
+                "retrieved_count": len(pack.items),
+                **verdict,
+            }
+            return pack.latency_ms, ans_ms, rec
+
+        read_workers = min(6, max_workers)
+        if read_workers == 1:
+            for it in chunk_items:
+                r_ms, a_ms, rec = _eval_item(it)
                 recall_latencies.append(r_ms)
                 answer_latencies.append(a_ms)
                 records.append(rec)
-                done += 1
-                if done % 10 == 0 or done == len(items):
-                    print(f"    [{system.name}] eval progress: {done}/{len(items)} questions", flush=True)
+                total_evaled += 1
+                if total_evaled % 25 == 0 or total_evaled == len(items):
+                    running_ok = sum(1 for r in records if r["correct"])
+                    print(
+                        f"    [{system.name}] eval progress: {total_evaled}/{len(items)} "
+                        f"(running acc={100.0 * running_ok / len(records):.1f}%)",
+                        flush=True,
+                    )
+        else:
+            with ThreadPoolExecutor(max_workers=read_workers) as ex:
+                futs = [ex.submit(_eval_item, it) for it in chunk_items]
+                for fut in as_completed(futs):
+                    r_ms, a_ms, rec = fut.result()
+                    recall_latencies.append(r_ms)
+                    answer_latencies.append(a_ms)
+                    records.append(rec)
+                    total_evaled += 1
+                    if total_evaled % 25 == 0 or total_evaled == len(items):
+                        running_ok = sum(1 for r in records if r["correct"])
+                        print(
+                            f"    [{system.name}] eval progress: {total_evaled}/{len(items)} "
+                            f"(running acc={100.0 * running_ok / len(records):.1f}%)",
+                            flush=True,
+                        )
 
     # Aggregate metrics by category (always include core 4 + any extra categories present in full mode)
     by_cat: dict[str, dict[str, Any]] = {}
