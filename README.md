@@ -68,7 +68,7 @@ python3 -m venv .venv
 ```
 
 ## Published Reference Results
-Verified reference runs (`machinedb@0ae08944`, `machinedb-agent@dcd067a9`, Apple M2 Ultra 24c / 64 GiB) are archived under [`published-results/`](./published-results/) and summarized on [machinedb.ai/benchmarks](https://machinedb.ai/benchmarks).
+Verified reference runs (**MachineDB v0.1 (M4)**, Apple M2 Ultra 24c / 64 GiB) are archived under [`published-results/`](./published-results/) and summarized on [machinedb.ai/benchmarks](https://machinedb.ai/benchmarks).
 
 ## License
 Apache-2.0 — see [LICENSE](./LICENSE).
