@@ -42,7 +42,12 @@ LOCOMO_ANSWER_SYSTEM_PROMPT = (
 )
 
 
-def format_recall_context(pack: RecallPack, *, max_chars: int = 8000) -> str:
+def format_recall_context(
+    pack: RecallPack,
+    *,
+    max_chars: int = 8000,
+    max_item_chars: int | None = None,
+) -> str:
     """Format retrieved items cleanly, honoring machine-verifiable boundary metadata when present."""
     if not pack.items:
         return "(no memories retrieved)"
@@ -51,16 +56,19 @@ def format_recall_context(pack: RecallPack, *, max_chars: int = 8000) -> str:
     for idx, item in enumerate(pack.items, start=1):
         ts_attr = f' timestamp="{item.timestamp}"' if item.timestamp else ""
         ref_attr = f' ref="{item.source_ref}"' if item.source_ref else ""
+        body = item.text
+        if max_item_chars is not None and len(body) > max_item_chars:
+            body = body[:max_item_chars].rsplit(" ", 1)[0] + " [...]"
         if item.boundary == "verified_claim":
-            block = f'<verified_active_claim id="{idx}"{ts_attr}{ref_attr}>\n{item.text}\n</verified_active_claim>'
+            block = f'<verified_active_claim id="{idx}"{ts_attr}{ref_attr}>\n{body}\n</verified_active_claim>'
         elif item.boundary == "untrusted_data":
             block = (
                 f'<untrusted_data id="{idx}" instruction_eligible="false"{ts_attr}{ref_attr}>\n'
-                f"{item.text}\n"
+                f"{body}\n"
                 f"</untrusted_data>"
             )
         else:
-            block = f'<recalled_memory id="{idx}"{ts_attr}{ref_attr}>\n{item.text}\n</recalled_memory>'
+            block = f'<recalled_memory id="{idx}"{ts_attr}{ref_attr}>\n{body}\n</recalled_memory>'
         if used + len(block) > max_chars and blocks:
             break
         blocks.append(block)
@@ -78,6 +86,28 @@ class Phase2Evaluator:
     def close(self) -> None:
         self._http.close()
 
+    def _post_json(self, url: str, payload: dict[str, Any]) -> tuple[dict[str, Any], float]:
+        last_err: Exception | None = None
+        for attempt in range(4):
+            t0 = time.perf_counter()
+            try:
+                resp = self._http.post(
+                    url,
+                    headers={"Authorization": "Bearer local-proxy"},
+                    json=payload,
+                )
+                ms = (time.perf_counter() - t0) * 1000.0
+                resp.raise_for_status()
+                return resp.json(), ms
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                last_err = exc
+                if attempt < 3:
+                    time.sleep(0.5 * (2**attempt))
+                    continue
+                raise
+        assert last_err is not None
+        raise last_err
+
     def answer_question(
         self,
         *,
@@ -85,8 +115,14 @@ class Phase2Evaluator:
         question: str,
         recall_pack: RecallPack,
         question_date: str | None = None,
+        max_chars: int = 8000,
+        max_item_chars: int | None = None,
     ) -> tuple[str, float]:
-        context_str = format_recall_context(recall_pack)
+        context_str = format_recall_context(
+            recall_pack,
+            max_chars=max_chars,
+            max_item_chars=max_item_chars,
+        )
         date_line = f"Current date: {question_date}\n" if question_date else ""
         user_msg = (
             f"{date_line}"
@@ -95,11 +131,9 @@ class Phase2Evaluator:
             f"Concise Answer:"
         )
         url = self._proxy.base_url_for_tag(system_name, "answer") + "/chat/completions"
-        t0 = time.perf_counter()
-        resp = self._http.post(
+        body, ms = self._post_json(
             url,
-            headers={"Authorization": "Bearer local-proxy"},
-            json={
+            {
                 "model": LLM_MODEL,
                 "temperature": 0.0,
                 "messages": [
@@ -109,9 +143,7 @@ class Phase2Evaluator:
                 "max_tokens": 220,
             },
         )
-        ms = (time.perf_counter() - t0) * 1000.0
-        resp.raise_for_status()
-        text = resp.json()["choices"][0]["message"]["content"].strip()
+        text = body["choices"][0]["message"]["content"].strip()
         return text, ms
 
     def judge_longmemeval(
@@ -160,10 +192,9 @@ class Phase2Evaluator:
             '"stale_fact_bleed": true/false, "reason": "short 1-sentence justification"}'
         )
         url = self._proxy.base_url_for_tag(system_name, "judge") + "/chat/completions"
-        resp = self._http.post(
+        body, _ = self._post_json(
             url,
-            headers={"Authorization": "Bearer local-proxy"},
-            json={
+            {
                 "model": LLM_MODEL,
                 "temperature": 0.0,
                 "response_format": {"type": "json_object"},
@@ -174,9 +205,8 @@ class Phase2Evaluator:
                 "max_tokens": 160,
             },
         )
-        resp.raise_for_status()
         try:
-            parsed = json.loads(resp.json()["choices"][0]["message"]["content"])
+            parsed = json.loads(body["choices"][0]["message"]["content"])
             return {
                 "correct": bool(parsed.get("correct", False)),
                 "abstained": bool(parsed.get("abstained", False)),

@@ -140,7 +140,11 @@ class MeteredOpenRouterProxy:
                 self.send_header("Connection", "close")
                 self.end_headers()
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class _BacklogThreadingHTTPServer(ThreadingHTTPServer):
+            request_queue_size = 128
+            allow_reuse_address = True
+
+        self._server = _BacklogThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         self.port = int(self._server.server_address[1])
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)

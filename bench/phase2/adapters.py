@@ -211,15 +211,45 @@ class _MachineDbBase:
 
     def _embed(self, texts: list[str], *, phase: str) -> list[list[float]]:
         url = self._proxy.base_url_for_tag(self.name, phase) + "/embeddings"
-        resp = self._llm_http.post(
-            url,
-            headers={"Authorization": "Bearer local-proxy"},
-            json={"model": EMBED_MODEL, "input": texts},
-        )
-        resp.raise_for_status()
-        data = resp.json()["data"]
-        data.sort(key=lambda d: d["index"])
-        return [d["embedding"] for d in data]
+        # Cap individual inputs below text-embedding-3-small's 8,191-token limit and keep each
+        # HTTP batch comfortably under the 300K-token per-request ceiling.
+        safe_texts = [t[:20000] if len(t) > 20000 else t for t in texts]
+
+        def _post_batch(items: list[str]) -> list[list[float]]:
+            last_err: Exception | None = None
+            for attempt in range(4):
+                try:
+                    resp = self._llm_http.post(
+                        url,
+                        headers={"Authorization": "Bearer local-proxy"},
+                        json={"model": EMBED_MODEL, "input": items},
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()["data"]
+                    data.sort(key=lambda d: d["index"])
+                    return [d["embedding"] for d in data]
+                except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                    last_err = exc
+                    if attempt < 3:
+                        time.sleep(0.4 * (2**attempt))
+                        continue
+                    raise
+            assert last_err is not None
+            raise last_err
+
+        out: list[list[float]] = []
+        batch: list[str] = []
+        batch_chars = 0
+        for txt in safe_texts:
+            if batch and (batch_chars + len(txt) > 120000 or len(batch) >= 64):
+                out.extend(_post_batch(batch))
+                batch = []
+                batch_chars = 0
+            batch.append(txt)
+            batch_chars += len(txt)
+        if batch:
+            out.extend(_post_batch(batch))
+        return out
 
     def start(self) -> None:
         if self._llm_http.is_closed:
@@ -624,10 +654,10 @@ class _MachineDbBase:
             query,
             scope_keys=[namespace],
             max_segments=max(top_k, 8),
-            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 32,000+ bytes
-            # accommodates long multi-turn sessions without premature truncation before the
-            # shared format_recall_context character budget applied equally to all systems.
-            max_context_tokens=max(32000, top_k * 3000),
+            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 65,536+ bytes
+            # accommodates long multi-turn LongMemEval-S sessions without premature truncation
+            # before the shared format_recall_context character budget applied equally to all systems.
+            max_context_tokens=max(65536, top_k * 4096),
             consistency=consistency,
             query_embedding=q_emb,
             exclude_untrusted=True,
@@ -1203,15 +1233,43 @@ class PgVectorRagSystem:
 
     def _embed(self, texts: list[str], *, phase: str) -> list[list[float]]:
         url = self._proxy.base_url_for_tag(self.name, phase) + "/embeddings"
-        resp = self._http.post(
-            url,
-            headers={"Authorization": "Bearer local-proxy"},
-            json={"model": EMBED_MODEL, "input": texts},
-        )
-        resp.raise_for_status()
-        data = resp.json()["data"]
-        data.sort(key=lambda d: d["index"])
-        return [d["embedding"] for d in data]
+        safe_texts = [t[:20000] if len(t) > 20000 else t for t in texts]
+
+        def _post_batch(items: list[str]) -> list[list[float]]:
+            last_err: Exception | None = None
+            for attempt in range(4):
+                try:
+                    resp = self._http.post(
+                        url,
+                        headers={"Authorization": "Bearer local-proxy"},
+                        json={"model": EMBED_MODEL, "input": items},
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()["data"]
+                    data.sort(key=lambda d: d["index"])
+                    return [d["embedding"] for d in data]
+                except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                    last_err = exc
+                    if attempt < 3:
+                        time.sleep(0.4 * (2**attempt))
+                        continue
+                    raise
+            assert last_err is not None
+            raise last_err
+
+        out: list[list[float]] = []
+        batch: list[str] = []
+        batch_chars = 0
+        for txt in safe_texts:
+            if batch and (batch_chars + len(txt) > 120000 or len(batch) >= 64):
+                out.extend(_post_batch(batch))
+                batch = []
+                batch_chars = 0
+            batch.append(txt)
+            batch_chars += len(txt)
+        if batch:
+            out.extend(_post_batch(batch))
+        return out
 
     def add_session(
         self,
