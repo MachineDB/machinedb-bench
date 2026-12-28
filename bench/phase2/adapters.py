@@ -116,12 +116,26 @@ class Phase2MemorySystem(Protocol):
 
 
 def _parse_iso_dt(date_str: str) -> datetime:
-    """Parse ISO-8601 or LongMemEval 'YYYY/MM/DD (Day) HH:MM' timestamps to UTC datetime."""
+    """Parse ISO-8601, LongMemEval ('YYYY/MM/DD (Day) HH:MM'), or LoCoMo ('1:56 pm on 8 May, 2023') timestamps to UTC."""
     s = date_str.strip()
     m = re.match(r"(\d{4})/(\d{2})/(\d{2})\s*(?:\([^)]*\))?\s*(\d{2}):(\d{2})", s)
     if m:
         y, mo, d, hh, mm = map(int, m.groups())
         return datetime(y, mo, d, hh, mm, tzinfo=timezone.utc)
+    # LoCoMo format: "1:56 pm on 8 May, 2023"
+    m_locomo = re.match(
+        r"(\d{1,2}):(\d{2})\s*([ap]m)\s+on\s+(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})",
+        s,
+        re.IGNORECASE,
+    )
+    if m_locomo:
+        hh_s, mm_s, ampm, day_s, mon_s, yr_s = m_locomo.groups()
+        for fmt in ("%I:%M %p %d %B %Y", "%I:%M %p %d %b %Y"):
+            try:
+                dt = datetime.strptime(f"{hh_s}:{mm_s} {ampm.upper()} {day_s} {mon_s} {yr_s}", fmt)
+                return dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
     try:
         dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
         if dt.tzinfo is None:
@@ -610,10 +624,10 @@ class _MachineDbBase:
             query,
             scope_keys=[namespace],
             max_segments=max(top_k, 8),
-            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 32,000 bytes
-            # accommodates long multi-turn LongMemEval sessions without premature truncation
-            # before the shared 8,000-char format_recall_context budget applied equally to all systems.
-            max_context_tokens=32000,
+            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 32,000+ bytes
+            # accommodates long multi-turn sessions without premature truncation before the
+            # shared format_recall_context character budget applied equally to all systems.
+            max_context_tokens=max(32000, top_k * 3000),
             consistency=consistency,
             query_embedding=q_emb,
             exclude_untrusted=True,
