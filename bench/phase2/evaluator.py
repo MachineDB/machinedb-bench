@@ -291,11 +291,9 @@ class Phase2Evaluator:
             f"Short Answer:"
         )
         url = self._proxy.base_url_for_tag(system_name, "answer") + "/chat/completions"
-        t0 = time.perf_counter()
-        resp = self._http.post(
+        body, ms = self._post_json(
             url,
-            headers={"Authorization": "Bearer local-proxy"},
-            json={
+            {
                 "model": LLM_MODEL,
                 "temperature": 0.0,
                 "messages": [
@@ -305,9 +303,92 @@ class Phase2Evaluator:
                 "max_tokens": 160,
             },
         )
-        ms = (time.perf_counter() - t0) * 1000.0
-        resp.raise_for_status()
-        text = resp.json()["choices"][0]["message"]["content"].strip()
+        text = body["choices"][0]["message"]["content"].strip()
+        return text, ms
+
+    def answer_memoryagentbench(
+        self,
+        *,
+        system_name: str,
+        competency: str,
+        source: str,
+        question: str,
+        recall_pack: RecallPack,
+        max_chars: int = 14000,
+        max_item_chars: int = 2200,
+    ) -> tuple[str, float]:
+        """Shared MemoryAgentBench answerer across all 4 competencies (identical across all systems)."""
+        context_str = format_recall_context(
+            recall_pack,
+            max_chars=max_chars,
+            max_item_chars=max_item_chars,
+        )
+        if competency == "Conflict_Resolution":
+            sys_prompt = (
+                "You are answering factual questions strictly from the provided memory context.\n"
+                "CRITICAL RULES:\n"
+                "1. Facts in memory are intentionally updated/counterfactual—IGNORE your prior world knowledge "
+                "and rely ONLY on the provided memory context.\n"
+                "2. Memory entries have timestamps and sequential fact numbers (e.g. '310. ...' overrides '223. ...'). "
+                "When two facts conflict for the same entity or relation, ALWAYS trust the fact with the LATEST "
+                "timestamp / highest fact number.\n"
+                "3. For multi-hop questions, follow the latest chain of facts step by step.\n"
+                "4. Output ONLY the concise final answer (a short entity name, city, country, sport, or language)."
+            )
+            max_toks = 80
+        elif competency == "Test_Time_Learning":
+            sys_prompt = (
+                "You are classifying an input text into a numeric label ID using ONLY the retrieved labeled "
+                "examples from memory.\n"
+                "Rules:\n"
+                "1. Study the retrieved `<text>\\nlabel: <N>` examples closely and identify the label ID whose "
+                "examples best match the query's intent/category.\n"
+                "2. Output ONLY the single numeric label ID (for example: `42`). Do not explain."
+            )
+            max_toks = 24
+        elif competency == "Long_Range_Understanding":
+            sys_prompt = (
+                "You are solving a multiple-choice mystery reasoning question using ONLY the retrieved story clues.\n"
+                "Rules:\n"
+                "1. Analyze the clues carefully and select the single best option (A, B, C, or D).\n"
+                "2. Output the chosen letter and option text concisely (for example: `C. The Brandt couple`)."
+            )
+            max_toks = 80
+        else:
+            # Accurate_Retrieval
+            if source.startswith("eventqa"):
+                sys_prompt = (
+                    "You are selecting which candidate event occurs next in the story based strictly on the "
+                    "provided memory excerpts.\n"
+                    "Output ONLY the exact matching candidate event sentence verbatim from the list."
+                )
+                max_toks = 120
+            else:
+                sys_prompt = (
+                    "You are answering questions strictly from the provided memory context.\n"
+                    "Answer concisely and directly (a short phrase, name, or yes/no) using ONLY facts in memory."
+                )
+                max_toks = 100
+
+        user_msg = (
+            f"Retrieved Memory Context:\n{context_str}\n\n"
+            f"Question:\n{question}\n\n"
+            f"Answer:"
+        )
+        url = self._proxy.base_url_for_tag(system_name, "answer") + "/chat/completions"
+        body, ms = self._post_json(
+            url,
+            {
+                "model": LLM_MODEL,
+                "temperature": 0.0,
+                "messages": [
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": user_msg},
+                ],
+                "max_tokens": max_toks,
+            },
+        )
+        text = body["choices"][0]["message"]["content"].strip()
         return text, ms
 
     def judge_locomo(

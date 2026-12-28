@@ -440,6 +440,45 @@ class _MachineDbBase:
             meta={"episode_ids": episode_ids},
         )
 
+    def add_chunks_batch(
+        self,
+        *,
+        namespace: str,
+        chunks: list[tuple[str, str, str]],
+    ) -> list[float]:
+        """Ingest pre-chunked (chunk_id, date_str, text) items in equal batch-128 F_FULLFSYNC commits."""
+        latencies: list[float] = []
+        for start in range(0, len(chunks), 128):
+            sub = chunks[start : start + 128]
+            t0 = time.perf_counter()
+            texts = [f"[{dt}] {txt}" for _, dt, txt in sub]
+            vecs: list[list[float]] | None = None
+            if self._use_embeddings and texts:
+                vecs = self._embed(texts, phase="write")
+            batch_items: list[tuple[EpisodeInput, str]] = []
+            for idx, ((cid, dt, _), formatted) in enumerate(zip(sub, texts)):
+                ep_key = f"{namespace}-{cid}"
+                batch_items.append(
+                    (
+                        EpisodeInput(
+                            key=ep_key,
+                            scope_key=namespace,
+                            content=formatted,
+                            content_type="text",
+                            actor="user",
+                            event_time=_iso_z(dt),
+                            source_kind="chat",
+                            source_reference=cid,
+                            metadata={"chunk_id": cid, "chunk_date": dt},
+                            embedding=vecs[idx] if vecs is not None else None,
+                        ),
+                        self._next_id(f"mab-{ep_key}"),
+                    )
+                )
+            self._adapter_for(namespace).ingest_episodes_batch(batch_items)
+            latencies.append((time.perf_counter() - t0) * 1000.0)
+        return latencies
+
     def _commit_claim(
         self,
         *,
@@ -1316,6 +1355,43 @@ class PgVectorRagSystem:
             ref_id=ids[0] if ids else None,
             meta={"chunk_ids": ids},
         )
+
+    def add_chunks_batch(
+        self,
+        *,
+        namespace: str,
+        chunks: list[tuple[str, str, str]],
+    ) -> list[float]:
+        """Ingest pre-chunked (chunk_id, date_str, text) items in equal batch-128 commits."""
+        assert self._conn is not None
+        latencies: list[float] = []
+        for start in range(0, len(chunks), 128):
+            sub = chunks[start : start + 128]
+            t0 = time.perf_counter()
+            texts = [f"[{dt}] {txt}" for _, dt, txt in sub]
+            vecs = self._embed(texts, phase="write")
+            rows = [
+                (
+                    namespace,
+                    cid,
+                    dt,
+                    formatted,
+                    "[" + ",".join(f"{x:.6f}" for x in vec) + "]",
+                )
+                for (cid, dt, _), formatted, vec in zip(sub, texts, vecs)
+            ]
+            with self._lock:
+                with self._conn.cursor() as cur:
+                    cur.executemany(
+                        """
+                        INSERT INTO rag_chunks (namespace, session_id, session_date, content, embedding)
+                        VALUES (%s, %s, %s, %s, %s::vector)
+                        """,
+                        rows,
+                    )
+                self._conn.commit()
+            latencies.append((time.perf_counter() - t0) * 1000.0)
+        return latencies
 
     def assert_or_supersede_fact(
         self,
