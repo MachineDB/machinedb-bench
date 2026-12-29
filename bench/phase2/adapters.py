@@ -187,10 +187,12 @@ class _MachineDbBase:
         scopes: list[str],
         use_embeddings: bool,
         use_extractor: bool,
+        multi_hop: bool = False,
     ) -> None:
         self._proxy = proxy
         self._use_embeddings = use_embeddings
         self._use_extractor = use_extractor
+        self._multi_hop = multi_hop
         # Single `machinedb-agent` process dynamically serving unlimited isolated scopes via "*"!
         self._adapter = MachineDbHttpAdapter(scopes=["*"])
         self._lock = threading.Lock()
@@ -689,17 +691,16 @@ class _MachineDbBase:
         #    optional HNSW vector deep-pool RRF + DB-layer exclude_untrusted + temporal recency &
         #    multi-session diversity reranking + RoaringBitmap visibility)
         q_emb = self._embed([query], phase="read")[0] if self._use_embeddings else None
+        ranking = {"multi_hop": True} if self._multi_hop else None
         rec_res = self._adapter_for(namespace).recall(
             query,
             scope_keys=[namespace],
             max_segments=max(top_k, 8),
-            # MachineDB uses a conservative 1-byte = 1-token ceiling estimator; 65,536+ bytes
-            # accommodates long multi-turn LongMemEval-S sessions without premature truncation
-            # before the shared format_recall_context character budget applied equally to all systems.
             max_context_tokens=max(65536, top_k * 4096),
             consistency=consistency,
             query_embedding=q_emb,
             exclude_untrusted=True,
+            ranking=ranking,
         )
         # Filter out raw evidence episodes whose claim_key already has an authoritative ACTIVE M3 claim
         # (so superseded historical evidence episodes don't drown out the active M3 truth)
@@ -751,6 +752,36 @@ class MachineDbHybridSystem(_MachineDbBase):
 
     def __init__(self, proxy: MeteredOpenRouterProxy, *, scopes: list[str]) -> None:
         super().__init__(proxy, scopes=scopes, use_embeddings=True, use_extractor=False)
+
+
+class MachineDbHybridMultiHopSystem(_MachineDbBase):
+    name = "machinedb_hybrid_mh"
+    label = "MachineDB (Hybrid + 2-Hop)"
+    uses_write_llm = False
+
+    def __init__(self, proxy: MeteredOpenRouterProxy, *, scopes: list[str]) -> None:
+        super().__init__(
+            proxy,
+            scopes=scopes,
+            use_embeddings=True,
+            use_extractor=False,
+            multi_hop=True,
+        )
+
+
+class MachineDbDirectMultiHopSystem(_MachineDbBase):
+    name = "machinedb_direct_mh"
+    label = "MachineDB (BM25 + 2-Hop)"
+    uses_write_llm = False
+
+    def __init__(self, proxy: MeteredOpenRouterProxy, *, scopes: list[str]) -> None:
+        super().__init__(
+            proxy,
+            scopes=scopes,
+            use_embeddings=False,
+            use_extractor=False,
+            multi_hop=True,
+        )
 
 
 class MachineDbExtractorSystem(_MachineDbBase):

@@ -1,21 +1,11 @@
-# LongMemEval-S (~115K-Token Haystack) Benchmark Report
+# LongMemEval-S (500Q, ~115K Tokens/Q) Benchmark Report
 
-- **Timestamp:** `2026-12-28T19:46:12.315718+00:00`
-- **Questions:** `500` | **Sessions:** `23,867` | **Turns:** `246,738`
-- **Models:** LLM=`gpt-4.1-mini`, Embeddings=`text-embedding-3-small` | `top_k=15`, `max_chars=16000`, `max_item_chars=2400`
+- **Dataset:** `xiaowu0162/longmemeval-cleaned (longmemeval_s_cleaned.json)` (500 questions, 23,867 sessions, 246,738 verbatim turns)
+- **Models:** `gpt-4.1-mini` + `text-embedding-3-small` | `top_k=15`
 
-## Headline Summary (All 7 LongMemEval-S Categories + Latency + Wire-Metered COGS)
-
-| System | Overall Acc | SS-User | SS-Asst | SS-Pref | Know-Upd | Temporal | Multi-Sess | Abstention | KU Stale | Write P50 | Recall P50 | Op COGS ($) | $/1M Turns |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| MachineDB (BM25 Direct) | **62.2%** (311/500) | 85.9% | 94.6% | 26.7% | 80.6% | 55.9% | 38.0% | 66.7% | 11.1% | 70.5 ms | 13.3 ms | $0.7593 | $0.00 |
-| MachineDB (Hybrid HNSW+BM25) | **70.0%** (350/500) | 95.3% | 96.4% | 40.0% | 88.9% | 59.8% | 48.8% | 80.0% | 6.9% | 397.9 ms | 617.6 ms | $1.8836 | $4.53 |
-| pgvector RAG (Plain) | **69.2%** (346/500) | 96.9% | 98.2% | 26.7% | 86.1% | 59.8% | 50.4% | 73.3% | 12.5% | 757.4 ms | 430.2 ms | $1.8612 | $4.53 |
-
-## Wire-Metered Cost Breakdown (Operational vs Excluded Judge)
-
-| System | Write LLM ($) | Write Embed ($) | Read Embed ($) | Answer LLM ($) | Operational Total ($) | Excluded Judge ($) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| MachineDB (BM25 Direct) | $0.0000 | $0.0000 | $0.0000 | $0.7593 | **$0.7593** | $0.0749 |
-| MachineDB (Hybrid HNSW+BM25) | $0.0000 | $1.1189 | $0.0002 | $0.7644 | **$1.8836** | $0.0751 |
-| pgvector RAG (Plain) | $0.0000 | $1.1189 | $0.0002 | $0.7421 | **$1.8612** | $0.0752 |
+| System | Overall Acc | KU Stale Bleed | SS-User | SS-Asst | SS-Pref | Know-Upd | Temporal | Multi-Sess | Abstention | Write P50 / P95 | Recall P50 / P95 | Op COGS |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| MachineDB (Hybrid HNSW+BM25) | **69.8%** (349/500) | 11.1% | 95.3% | 94.6% | 43.3% | 86.1% | 61.4% | 49.6% | 73.3% | 382.6 / 564.5 ms | 590.5 / 853.6 ms | $1.8846 |
+| MachineDB (Hybrid + 2-Hop) | **68.8%** (344/500) | 13.9% | 93.8% | 96.4% | 36.7% | 86.1% | 60.6% | 47.1% | 76.7% | 387.4 / 590.6 ms | 589.2 / 839.9 ms | $1.8843 |
+| MachineDB (BM25 Direct) | **64.0%** (320/500) | 11.1% | 90.6% | 96.4% | 30.0% | 81.9% | 52.8% | 40.5% | 80.0% | 66.9 / 93.0 ms | 13.0 / 23.9 ms | $0.7565 |
+| pgvector RAG (Plain) | **69.2%** (346/500) | 12.5% | 96.9% | 98.2% | 26.7% | 86.1% | 59.8% | 50.4% | 73.3% | 757.4 / 993.1 ms | 430.2 / 1160.7 ms | $1.8612 |

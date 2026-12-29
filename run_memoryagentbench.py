@@ -19,7 +19,9 @@ os.environ["POSTHOG_DISABLED"] = "true"
 from bench.phase2.adapters import (
     EMBED_MODEL,
     LLM_MODEL,
+    MachineDbDirectMultiHopSystem,
     MachineDbDirectSystem,
+    MachineDbHybridMultiHopSystem,
     MachineDbHybridSystem,
     PgVectorRagSystem,
     Phase2MemorySystem,
@@ -34,7 +36,9 @@ from bench.phase2.proxy import MeteredOpenRouterProxy
 
 ALL_SYSTEMS = [
     "machinedb_direct",
+    "machinedb_direct_mh",
     "machinedb_hybrid",
+    "machinedb_hybrid_mh",
     "pgvector_rag",
 ]
 
@@ -48,8 +52,12 @@ def _make_system(
 ) -> Phase2MemorySystem:
     if name == "machinedb_direct":
         return MachineDbDirectSystem(proxy, scopes=all_scopes)
+    if name == "machinedb_direct_mh":
+        return MachineDbDirectMultiHopSystem(proxy, scopes=all_scopes)
     if name == "machinedb_hybrid":
         return MachineDbHybridSystem(proxy, scopes=all_scopes)
+    if name == "machinedb_hybrid_mh":
+        return MachineDbHybridMultiHopSystem(proxy, scopes=all_scopes)
     if name == "pgvector_rag":
         return PgVectorRagSystem(proxy)
     raise ValueError(f"Unknown system: {name}")

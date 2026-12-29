@@ -287,6 +287,7 @@ class MachineDbHttpAdapter:
         branch_id: str | None = None,
         query_embedding: list[float] | None = None,
         exclude_untrusted: bool = False,
+        ranking: dict[str, Any] | None = None,
     ) -> RecallResult:
         body: dict[str, Any] = {
             "query": query,
@@ -303,6 +304,8 @@ class MachineDbHttpAdapter:
             body["query_embedding"] = query_embedding
         if exclude_untrusted:
             body["exclude_untrusted"] = True
+        if ranking is not None:
+            body["ranking"] = ranking
 
         headers: dict[str, str] = {}
         if read_purpose:

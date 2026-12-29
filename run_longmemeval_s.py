@@ -21,8 +21,10 @@ from bench.phase2.adapters import (
     EMBED_MODEL,
     LLM_MODEL,
     GraphitiSystem,
+    MachineDbDirectMultiHopSystem,
     MachineDbDirectSystem,
     MachineDbExtractorSystem,
+    MachineDbHybridMultiHopSystem,
     MachineDbHybridSystem,
     Mem0System,
     PgVectorRagSystem,
@@ -38,7 +40,9 @@ from bench.phase2.proxy import MeteredOpenRouterProxy
 
 ALL_SYSTEMS = [
     "machinedb_direct",
+    "machinedb_direct_mh",
     "machinedb_hybrid",
+    "machinedb_hybrid_mh",
     "machinedb_extractor",
     "pgvector_rag",
     "mem0_infer",
@@ -56,8 +60,12 @@ def _make_system(
 ) -> Phase2MemorySystem:
     if name == "machinedb_direct":
         return MachineDbDirectSystem(proxy, scopes=all_scopes)
+    if name == "machinedb_direct_mh":
+        return MachineDbDirectMultiHopSystem(proxy, scopes=all_scopes)
     if name == "machinedb_hybrid":
         return MachineDbHybridSystem(proxy, scopes=all_scopes)
+    if name == "machinedb_hybrid_mh":
+        return MachineDbHybridMultiHopSystem(proxy, scopes=all_scopes)
     if name == "machinedb_extractor":
         return MachineDbExtractorSystem(proxy, scopes=all_scopes)
     if name == "mem0_infer":
